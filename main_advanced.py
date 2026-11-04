@@ -10,52 +10,32 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pdf
 
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QTabWidget, QLabel, QComboBox, 
-                             QDoubleSpinBox, QSpinBox, QPushButton, QGroupBox,
-                             QGridLayout, QSplitter, QStatusBar, QTextEdit,
-                             QSlider, QCheckBox, QMessageBox, QScrollArea,
-                             QFrame, QDialog, QTextBrowser, QGraphicsOpacityEffect, QSplashScreen,
-                             QToolBar, QAction, QFileDialog, QProgressBar, QToolButton,
-                             QMenu, QToolTip, QSizePolicy)
-from PyQt5.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize, pyqtSignal, QPointF
-from PyQt5.QtGui import (QFont, QIcon, QPixmap, QPainter, QLinearGradient, QColor,
-                         QKeySequence, QCursor, QPolygonF)
-import json
-import csv
-import pandas as pd
-import seaborn as sns
+                             QDoubleSpinBox, QPushButton, QGroupBox,
+                             QGridLayout, QSplitter, 
+                              QMessageBox, QScrollArea,)
+from PyQt5.QtCore import Qt, QTimer, QPointF
+from PyQt5.QtGui import (QPixmap, QPainter, QColor,
+                         QKeySequence, QPolygonF)
 from datetime import datetime
-import pyqtgraph as pg
 import matplotlib
 matplotlib.use('Qt5Agg')
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
-from matplotlib.figure import Figure
-import matplotlib.image as mpimg
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle, Circle, FancyBboxPatch
-from matplotlib.lines import Line2D
 
 # Suppress matplotlib tight_layout warnings
 warnings.filterwarnings('ignore', category=UserWarning, message='.*tight_layout.*')
 
-from models.link_budget import (LinkBudget, MonteCarloSimulator, 
-                                FadeDynamicsAnalyzer, RegulatoryComplianceChecker)
-from models.orbit import SatelliteOrbit, create_satellite_from_type
-from models.modulation import ModulationPerformance, ChannelCoding
+from models.link_budget import (LinkBudget)
+from models.orbit import create_satellite_from_type
 # BeamPattern removed — multispot beam functionality has been removed
-from models.transponder import SatelliteTransponder, TransponderStage
+from models.transponder import SatelliteTransponder
 from models.link_diagram import (draw_waterfall_detailed as _draw_waterfall,
                                  draw_combined_summary as _draw_summary,
-                                 draw_waterfall_figure, draw_link_diagram)
-from models.constants import (FREQUENCY_BANDS, SATELLITE_TYPES, 
-                              MODULATION_SCHEMES, CODING_SCHEMES, RAIN_ZONES,
-                              MONTE_CARLO_PARAMS, FADE_DYNAMICS_PARAMS, 
-                              ITU_PFD_LIMITS, EIRP_DENSITY_MASKS,
-                              SATELLITE_BAND_ALLOCATIONS)
+                                 )
+from models.constants import (SATELLITE_TYPES, 
+                              MODULATION_SCHEMES, CODING_SCHEMES)
 from models.base_station import BaseStation
 from models.satellite import Satellite as SatelliteConfig
 
 # ── GUI Module Imports ─────────────────────────────────────────────────
-from gui.core.splash_screen import create_splash_screen
 
 from gui.panels.header import (create_header as _mod_create_header,
                                 toggle_metrics_visibility as _mod_toggle_metrics)
@@ -105,7 +85,7 @@ from gui.utils.export import (export_pdf as _mod_export_pdf,
 from gui.utils.save_load import (save_parameters as _mod_save,
                                   load_parameters as _mod_load)
 from gui.utils.presets import load_preset as _mod_preset
-from gui.utils.app_paths import get_user_data_dir, get_resource_path
+from gui.utils.app_paths import get_user_data_dir
 
 from gui.advanced_analysis.dialog import AdvancedAnalysisDialog
 
@@ -3394,44 +3374,3 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
     def load_preset(self, preset_name):
         """Load scenario preset — delegated"""
         _mod_preset(self, preset_name)
-
-def main():
-    app = QApplication(sys.argv)
-    app.setApplicationName("Sat-Link")
-    app.setApplicationDisplayName("Sat-Link")
-    app.setStyle('Fusion')
-
-    icon_path = get_resource_path("satellite_icon.ico")
-    if os.path.isfile(icon_path):
-        app_icon = QIcon(icon_path)
-        app.setWindowIcon(app_icon)
-    else:
-        app_icon = None
-
-    # Show splash screen
-    splash_pix = create_splash_screen()
-    splash = QSplashScreen(splash_pix)
-    splash.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
-    splash.show()
-
-    # Process events to show splash immediately
-    app.processEvents()
-
-    # Simulate loading time
-    QTimer.singleShot(2000, lambda: None)
-    for i in range(20):
-        QTimer.singleShot(i * 100, lambda: app.processEvents())
-
-    # Create and show main window
-    window = SatelliteSimulatorGUIAdvanced()
-    if app_icon is not None:
-        window.setWindowIcon(app_icon)
-
-    # Close splash and show window
-    QTimer.singleShot(2000, lambda: (splash.close(), window.show()))
-
-    sys.exit(app.exec())
-
-
-if __name__ == '__main__':
-    main()
