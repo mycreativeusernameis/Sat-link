@@ -5,6 +5,7 @@ import numpy as np
 
 from gui.controllers.visualization_manager import VisualizationManager
 
+
 # Suppress Qt font enumeration warnings
 os.environ['QT_LOGGING_RULES'] = '*.debug=false;qt.qpa.fonts=false'
 
@@ -48,8 +49,7 @@ from gui.panels.dashboard import (create_dashboard_cards as _mod_create_dashboar
 
 from gui.visualizations.waterfall import (create_waterfall_tab as _mod_waterfall_tab,
                                            update_waterfall_diagram as _mod_waterfall_update)
-from gui.visualizations.complete_link import (create_complete_link_tab as _mod_cl_tab,
-                                               update_complete_results_text as _mod_cl_update)
+from gui.visualizations import (CompleteLinkTab)
 from gui.visualizations.ber_curves import (create_ber_tab as _mod_ber_tab,
                                             update_ber_plot as _mod_ber_update)
 from gui.visualizations.constellation import (create_constellation_tab as _mod_const_tab,
@@ -2378,7 +2378,7 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
     
     def create_complete_link_tab(self):
         """Create Complete Link tab — delegated"""
-        return _mod_cl_tab(self)
+        return CompleteLinkTab(self)
 
     def create_waterfall_tab(self):
         """Create Waterfall tab — delegated"""
@@ -2486,9 +2486,10 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
         """
         # Ensure the Complete Link tab (index 1) is built so the canvas exists,
         # even if the user hasn't navigated to it yet (lazy loading).
-        if not hasattr(self, 'complete_results_canvas'):
-            if not hasattr(self, 'viz_tabs'):
-                return  # UI not fully initialized yet (spinbox signals during setup)
+        if not hasattr(self, 'viz_tabs'):
+            return
+
+        if not self._tab_built.get(1):
             self._ensure_tab_built(1)
         
         # Get user inputs
@@ -2743,12 +2744,12 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
         self.update_dashboard_cards(results, params)
         
         # Clear any opacity effects to ensure canvas is fully visible
-        if hasattr(self, 'complete_results_canvas'):
-            try:
-                self.complete_results_canvas.setGraphicsEffect(None)
-            except RuntimeError:
-                pass  # Widget may have been deleted by lazy tab teardown
-        
+        if self._tab_built.get(1):
+            tab = self.viz_tabs.widget(1)
+
+        if isinstance(tab, CompleteLinkTab):
+            tab.canvas.setGraphicsEffect(None)
+
         # Hide loading animation
         self.statusBar().showMessage("Calculation complete")
         self.statusBar().setStyleSheet("""
@@ -2778,10 +2779,20 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
             self.statusBar().showMessage(f"Total Link Margin: {total_margin:.2f} dB | {status}")
     
     def update_complete_results_text(self, results, params):
-        """Update link budget tables — delegated"""
-        if not hasattr(self, 'complete_results_canvas'):
+        """Update Complete Link visualization."""
+
+        if not self._tab_built.get(1):
             return
-        _mod_cl_update(self, results, params)
+
+        tab = self.viz_tabs.widget(1)
+
+        if isinstance(tab, CompleteLinkTab):
+            tab.update_results(
+                results,
+                params,
+                self.gs_diameter_spin.value(),
+                self.transponder
+            )
 
     def update_waterfall_diagram(self, results, params):
         """Update waterfall diagram — delegated"""
