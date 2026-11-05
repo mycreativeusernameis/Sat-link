@@ -3,6 +3,8 @@ import os
 import warnings
 import numpy as np
 
+from gui.controllers.visualization_manager import VisualizationManager
+
 # Suppress Qt font enumeration warnings
 os.environ['QT_LOGGING_RULES'] = '*.debug=false;qt.qpa.fonts=false'
 
@@ -2298,36 +2300,37 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
         
         # ── Tab metadata: (label, create_method, is_3d_guard) ──
         self._tab_defs = [
-            ("Hub",           self.create_hub_tab,            False),
-            ("Complete Link", self.create_complete_link_tab,  False),
-            ("Waterfall",     self.create_waterfall_tab,      False),
-            ("BER Curves",    self.create_ber_tab,            False),
-            ("Constellation", self.create_constellation_tab,  False),
-            ("Ground Track",  self.create_orbit_tab,          False),
-            ("Link Diagram",  self.create_link_diagram_tab,   False),
-            ("Transponder",   self.create_transponder_tab,    False),
+            ("Hub",           self.create_hub_tab),
+            ("Complete Link", self.create_complete_link_tab),
+            ("Waterfall",     self.create_waterfall_tab),
+            ("BER Curves",    self.create_ber_tab),
+            ("Constellation", self.create_constellation_tab),
+            ("Ground Track",  self.create_orbit_tab),
+            ("Link Diagram",  self.create_link_diagram_tab),
+            ("Transponder",   self.create_transponder_tab),
         ]
         if HAS_3D:
-            self._tab_defs.append(("3D View", self.create_3d_tab, True))
+            self._tab_defs.append(("3D View", self.create_3d_tab))
         
-        # Track which tabs have been built and which need a data refresh
-        self._tab_built = {}       # index -> bool
-        self._tab_dirty = {}       # index -> bool
-        
-        # Insert lightweight placeholder widgets for every tab
-        for idx, (label, _creator, _is3d) in enumerate(self._tab_defs):
-            placeholder = QWidget()
-            placeholder.setLayout(QVBoxLayout())
-            self.viz_tabs.addTab(placeholder, label)
-            self._tab_built[idx] = False
-            self._tab_dirty[idx] = False
-        
-        # Build tab 0 (Hub) eagerly — it's the default visible tab
-        self._ensure_tab_built(0)
-        
-        # Connect tab-change signal for lazy init + dirty refresh
-        self.viz_tabs.currentChanged.connect(self._on_viz_tab_changed)
-        
+        # Create the visualization manager
+        self.visualization_manager = VisualizationManager(
+            tabs=self.viz_tabs,
+            tab_definitions=self._tab_defs,
+            refresh_callback=self._refresh_tab,
+        )
+
+        # Keep compatibility with existing code that reads these dictionaries
+        self._tab_built = self.visualization_manager.built
+        self._tab_dirty = self.visualization_manager.dirty
+
+        # Initialize tabs and build the default Hub tab
+        self.visualization_manager.initialize(initial_index=0)
+
+        # Connect tab changes to the manager
+        self.viz_tabs.currentChanged.connect(
+            self.visualization_manager.on_tab_change
+        )
+
         layout.addWidget(self.viz_tabs)
         return panel
     
@@ -2335,63 +2338,13 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
     
     def _ensure_tab_built(self, index):
         """Build the real content for a tab if it hasn't been created yet."""
-        if self._tab_built.get(index):
-            return
-        _label, creator, _is3d = self._tab_defs[index]
-        real_widget = creator()                       # call create_xxx_tab()
-        # Swap placeholder → real widget without triggering currentChanged
-        self.viz_tabs.blockSignals(True)
-        current = self.viz_tabs.currentIndex()
-        old = self.viz_tabs.widget(index)
-        self.viz_tabs.removeTab(index)
-        self.viz_tabs.insertTab(index, real_widget, _label)
-        if old is not None:
-            old.deleteLater()
-        self._tab_built[index] = True
-        self.viz_tabs.setCurrentIndex(current)
-        self.viz_tabs.blockSignals(False)
+        self.visualization_manager.ensure_built(index)
     
-    def _teardown_tab(self, index):
-        """Destroy a tab's real content and replace with a lightweight placeholder."""
-        if not self._tab_built.get(index):
-            return
-        _label = self._tab_defs[index][0]
-        self.viz_tabs.blockSignals(True)
-        current = self.viz_tabs.currentIndex()
-        old = self.viz_tabs.widget(index)
-        self.viz_tabs.removeTab(index)
-        placeholder = QWidget()
-        placeholder.setLayout(QVBoxLayout())
-        self.viz_tabs.insertTab(index, placeholder, _label)
-        if old is not None:
-            old.deleteLater()
-        self._tab_built[index] = False
-        self._tab_dirty[index] = False
-        self.viz_tabs.setCurrentIndex(current)
-        self.viz_tabs.blockSignals(False)
-    
-    def _on_viz_tab_changed(self, index):
-        """Called when the user switches tabs.
-        
-        1. Tear down the previously active tab (free its widgets/canvases).
-        2. Build the newly selected tab fresh.
-        3. Push latest data into it.
-        """
-        # Build (or rebuild) the target tab
-        self._ensure_tab_built(index)
-        
-        # Push latest data into it
-        if self._tab_dirty.get(index):  # always refresh on switch
-            self._refresh_tab(index)
-            self._tab_dirty[index] = False
-    
+
     def _mark_all_tabs_dirty(self):
         """Flag every tab (except the active one) as needing a data refresh."""
-        current = self.viz_tabs.currentIndex() if hasattr(self, 'viz_tabs') else -1
-        for idx in self._tab_dirty:
-            if idx != current:
-                self._tab_dirty[idx] = True
-    
+        self.visualization_manager.mark_all_dirty()
+
     def _refresh_tab(self, index):
         """Push the latest data into tab *index* (must already be built)."""
         if not hasattr(self, 'last_results') or self.last_results is None:
