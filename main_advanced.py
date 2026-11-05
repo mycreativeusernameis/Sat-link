@@ -2377,16 +2377,11 @@ class SatelliteSimulatorGUIAdvanced(QMainWindow):
         2. Build the newly selected tab fresh.
         3. Push latest data into it.
         """
-        # Tear down all other built tabs so only one is alive at a time
-        for idx in list(self._tab_built.keys()):
-            if idx != index and self._tab_built.get(idx):
-                self._teardown_tab(idx)
-        
         # Build (or rebuild) the target tab
         self._ensure_tab_built(index)
         
         # Push latest data into it
-        if self._tab_dirty.get(index) or True:  # always refresh on switch
+        if self._tab_dirty.get(index):  # always refresh on switch
             self._refresh_tab(index)
             self._tab_dirty[index] = False
     
